@@ -1,0 +1,218 @@
+<title>Каліграма TB2 · Небо дивиться</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* Calligram: a Bayraktar TB2 seen from above, drawn step by step until its own name fills the silhouette.
+   Paper background, ink outline, six numbered steps at the bottom (like the reference), final watercolor ink. */
+:root{ --paper:#f2eee6; --ink:#1b1b1b; --blue:#1d3a5f; --mono:ui-monospace,Menlo,Consolas,monospace; color-scheme:light }
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;background:var(--paper);overflow:hidden}
+#stage{position:fixed;inset:0;display:grid;place-items:center}
+#stage svg{height:100%;max-width:100%;aspect-ratio:9/16;display:block}
+#fade{position:fixed;inset:0;background:#000;pointer-events:none;z-index:9}
+#controls{position:fixed;left:0;right:0;bottom:0;z-index:10;display:flex;align-items:center;gap:12px;
+  padding-block:10px calc(10px + env(safe-area-inset-bottom,0px));
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  font:400 12px/1 var(--mono);color:#6b625a;opacity:.4;transition:opacity .25s}
+#controls:hover,#controls:focus-within{opacity:1}
+#controls button{all:unset;cursor:pointer;width:30px;height:30px;display:grid;place-items:center;border-radius:50%;color:var(--ink);background:rgba(0,0,0,.08)}
+#controls button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+#controls svg{width:14px;height:14px;fill:currentColor}
+#scrub{flex:1;min-width:0;accent-color:var(--blue)}
+#time{font-variant-numeric:tabular-nums;min-width:9ch;text-align:right;color:var(--ink)}
+</style>
+
+<div id="stage">
+<svg id="sv" viewBox="0 0 900 1600" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <filter id="paperTex" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="n"/>
+      <feColorMatrix in="n" type="matrix" values="0 0 0 0 0.45  0 0 0 0 0.4  0 0 0 0 0.33  0 0 0 0.09 0"/>
+    </filter>
+    <filter id="paperBlot" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.004 0.006" numOctaves="3" seed="2" result="n"/>
+      <feColorMatrix in="n" type="matrix" values="0 0 0 0 0.55  0 0 0 0 0.5  0 0 0 0 0.4  0 0 0 0.35 -0.08"/>
+    </filter>
+    <!-- watercolor ink: mottled pigment plus slightly ragged edges -->
+    <filter id="ink" x="-5%" y="-5%" width="110%" height="110%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="5" result="edgeN"/>
+      <feDisplacementMap in="SourceGraphic" in2="edgeN" scale="5" xChannelSelector="R" yChannelSelector="G" result="rough"/>
+      <feTurbulence type="fractalNoise" baseFrequency="0.011 0.018" numOctaves="4" seed="11" result="n"/>
+      <feColorMatrix in="n" type="matrix" values="0 0 0 0 0.62  0 0 0 0 0.72  0 0 0 0 0.82  0 0 0 1.1 -0.52" result="light"/>
+      <feComposite in="light" in2="rough" operator="in" result="lightIn"/>
+      <feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="2" seed="21" result="n2"/>
+      <feColorMatrix in="n2" type="matrix" values="0 0 0 0 0.06  0 0 0 0 0.12  0 0 0 0 0.22  0 0 0 1.4 -0.55" result="dark"/>
+      <feComposite in="dark" in2="rough" operator="in" result="darkIn"/>
+      <feMerge><feMergeNode in="rough"/><feMergeNode in="lightIn"/><feMergeNode in="darkIn"/></feMerge>
+    </filter>
+    <filter id="rag" x="-10%" y="-10%" width="120%" height="120%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.02" numOctaves="3" seed="4" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="70" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <clipPath id="sil"><path id="silClip"/></clipPath>
+    <mask id="inkMask" maskUnits="userSpaceOnUse" x="0" y="0" width="900" height="1600">
+      <rect id="inkRect" x="-60" y="0" width="1020" height="0" fill="#fff" filter="url(#rag)"/>
+    </mask>
+  </defs>
+
+  <rect width="900" height="1600" fill="#f2eee6"/>
+  <rect id="tint" width="900" height="1600" fill="#e9e1d1" opacity="0"/>
+  <rect width="900" height="1600" filter="url(#paperBlot)" opacity="0.5"/>
+  <rect width="900" height="1600" filter="url(#paperTex)"/>
+
+  <g id="guides">
+    <path id="outline" fill="none" stroke="#1b1b1b" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"/>
+    <g id="dividers" fill="none" stroke="#1b1b1b" stroke-width="2.4" stroke-linecap="round"></g>
+  </g>
+  <g id="letters" clip-path="url(#sil)"></g>
+  <g id="inked" mask="url(#inkMask)">
+    <g filter="url(#ink)" clip-path="url(#sil)" fill="#1d3a5f"><g id="inkLetters"></g><g id="inkSolid"></g></g>
+  </g>
+  <g id="caps" font-family="Oswald, sans-serif" font-size="30" font-weight="400" fill="#1b1b1b" text-anchor="middle"></g>
+</svg>
+</div>
+<div id="fade"></div>
+<div id="controls">
+  <button id="play" type="button" aria-label="Пауза">
+    <svg id="icoPause" viewBox="0 0 16 16"><rect x="3" y="2" width="3.5" height="12"/><rect x="9.5" y="2" width="3.5" height="12"/></svg>
+    <svg id="icoPlay" viewBox="0 0 16 16" hidden><path d="M4 2l10 6-10 6z"/></svg>
+  </button>
+  <input id="scrub" type="range" min="0" max="13" step="0.01" value="0" aria-label="Час сцени">
+  <span id="time">00.0 / 13.0</span>
+</div>
+
+<script>
+(() => {
+const DUR = 13;
+const NS = 'http://www.w3.org/2000/svg';
+const $ = s => document.querySelector(s);
+const clamp01 = x => Math.min(1, Math.max(0, x));
+const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+const lerp = (a, b, t) => a + (b - a) * t;
+const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+
+/* ---------- TB2 seen from above, nose to the left (proportions stylised: chord widened so letters read) ---------- */
+const CY = 800;                      // fuselage axis
+const FW = 46;                       // fuselage half-width
+const NOSE = 92, LE = 350, TE_ROOT = 492, TE_TIP = 462, LE_TIP = 356, TIP = 652; // TIP = half span in px
+const TAIL0 = 690, TAILE = 796, PROP = 808;
+const cubic = (p0, p1, p2, p3, n = 14) => { const o = []; for (let i = 1; i <= n; i++) { const t = i / n, u = 1 - t; o.push([u*u*u*p0[0] + 3*u*u*t*p1[0] + 3*u*t*t*p2[0] + t*t*t*p3[0], u*u*u*p0[1] + 3*u*u*t*p1[1] + 3*u*t*t*p2[1] + t*t*t*p3[1]]); } return o; };
+/* lower half, from the nose tip clockwise to the propeller centre; the upper half is its mirror */
+const half = [[NOSE, CY]];
+half.push(...cubic([NOSE, CY], [NOSE, CY + 26], [NOSE + 30, CY + FW], [NOSE + 80, CY + FW]));
+half.push([LE, CY + FW]);
+half.push([LE_TIP - 2, CY + TIP - 30]);
+half.push(...cubic([LE_TIP - 2, CY + TIP - 30], [LE_TIP, CY + TIP + 4], [TE_TIP - 20, CY + TIP + 6], [TE_TIP, CY + TIP - 18], 10));
+half.push([TE_ROOT, CY + FW]);
+half.push([TAIL0, CY + FW - 6]);
+half.push([TAIL0 + 96, CY + 178]);
+half.push(...cubic([TAIL0 + 96, CY + 178], [TAIL0 + 108, CY + 194], [TAIL0 + 136, CY + 190], [TAIL0 + 130, CY + 172], 6));
+half.push([TAILE - 18, CY + 30]);
+half.push([TAILE, CY + 26]);
+half.push([PROP - 6, CY + 24]);
+half.push([PROP - 6, CY + 70]);
+half.push([PROP + 6, CY + 74]);
+half.push([PROP + 6, CY]);
+const full = [...half, ...half.slice(0, -1).reverse().map(([x, y]) => [x, 2 * CY - y])];
+const d = 'M' + full.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' L') + ' Z';
+$('#outline').setAttribute('d', d); $('#silClip').setAttribute('d', d);
+const outlineLen = $('#outline').getTotalLength();
+$('#outline').style.strokeDasharray = outlineLen;
+
+/* ---------- compartments: nine slabs across the wing, three along the tail boom ---------- */
+const WORD = 'БАЙРАКТАР', TAG = 'TB2';
+const y0 = CY - TIP + 8, y1 = CY + TIP - 8, slab = (y1 - y0) / WORD.length;
+const cells = [];
+[...WORD].forEach((ch, i) => cells.push({ ch, x: LE - 8, y: y0 + i * slab, w: TE_ROOT - LE + 16, h: slab, gap: 7 }));
+const bx0 = TE_ROOT, bx1 = PROP - 4, bw = (bx1 - bx0) / TAG.length;
+[...TAG].forEach((ch, i) => cells.push({ ch, x: bx0 + i * bw, y: CY - FW - 6, w: bw, h: 2 * FW + 12, gap: 6 }));
+/* divider lines */
+const divs = [];
+for (let i = 1; i < WORD.length; i++) { const y = y0 + i * slab; const k = Math.abs(y - CY) / TIP; const le = lerp(LE, LE_TIP, k), te = lerp(TE_ROOT, TE_TIP, k);
+  if (Math.abs(y - CY) < FW + 2) continue;
+  divs.push(el('line', { x1: le, y1: y, x2: te, y2: y }, $('#dividers'))); }
+for (let i = 0; i < TAG.length; i++) { const x = bx0 + i * bw + (i === 0 ? 0 : 0); if (i === 0) continue; divs.push(el('line', { x1: x, y1: CY - FW + 4, x2: x, y2: CY + FW - 4 }, $('#dividers'))); }
+divs.forEach(l => { const L = Math.hypot(l.x2.baseVal.value - l.x1.baseVal.value, l.y2.baseVal.value - l.y1.baseVal.value); l.style.strokeDasharray = L; l.dataset.len = L; });
+/* solid parts that carry no letter: nose, tail fins, propeller (filled only by the ink) */
+el('rect', { x: NOSE - 10, y: CY - FW - 10, width: LE - NOSE + 2, height: 2 * FW + 20 }, $('#inkSolid'));
+[1, -1].forEach(sg => el('rect', { x: TAIL0 - 20, y: sg > 0 ? CY + FW - 8 : CY - 240, width: PROP + 40 - TAIL0, height: 240 - FW + 8 }, $('#inkSolid')));
+el('rect', { x: bx1 - 2, y: CY - FW, width: 30, height: 2 * FW }, $('#inkSolid'));
+
+/* ---------- letters: one text per cell; drawn black, then outline, then ink ---------- */
+const FONT = '700 200px Oswald';
+cells.forEach(c => {
+  c.fillT = el('text', { 'font-family': 'Oswald, sans-serif', 'font-weight': 700, 'font-size': 200, fill: '#1b1b1b' }, $('#letters')); c.fillT.textContent = c.ch;
+  c.lineT = el('text', { 'font-family': 'Oswald, sans-serif', 'font-weight': 700, 'font-size': 200, fill: 'none', stroke: '#1b1b1b', 'stroke-linejoin': 'round' }, $('#letters')); c.lineT.textContent = c.ch;
+  c.inkT = el('text', { 'font-family': 'Oswald, sans-serif', 'font-weight': 700, 'font-size': 200 }, $('#inkLetters')); c.inkT.textContent = c.ch;
+});
+const mctx = document.createElement('canvas').getContext('2d');
+function metrics() { mctx.font = FONT; cells.forEach(c => { const m = mctx.measureText(c.ch); c.m = { l: -m.actualBoundingBoxLeft, r: m.actualBoundingBoxRight, t: -m.actualBoundingBoxAscent, b: m.actualBoundingBoxDescent }; }); }
+metrics();
+if (document.fonts) document.fonts.load(FONT).then(() => { metrics(); render(t); });
+
+/* ---------- step captions ---------- */
+const STEPS = ['1. Накреслити силует', '2. Поділити за кількістю літер', '3. Розставити літери', '4. Заповнити кожну комірку', '5. Уточнити контур', '6. Залити фарбою'];
+const SPANS = [[0, 2.5], [2.5, 3.8], [3.8, 6.1], [6.1, 7.8], [7.8, 8.9], [8.9, 13.5]];
+const caps = STEPS.map(s => { const e = el('text', { x: 450, y: 1540 }, $('#caps')); e.textContent = s; return e; });
+
+/* ---------- timeline ---------- */
+function render(t) {
+  /* 1. outline draws itself */
+  $('#outline').style.strokeDashoffset = outlineLen * (1 - smooth(0.3, 2.4, t));
+  /* 2. dividers */
+  divs.forEach((l, i) => { const u = smooth(2.6 + i * 0.07, 3.2 + i * 0.07, t); l.style.strokeDashoffset = l.dataset.len * (1 - u); });
+  /* 5. guides fade as the letters take over the outline */
+  const refine = smooth(7.8, 8.8, t);
+  $('#dividers').style.opacity = 1 - smooth(6.1, 7.2, t);
+  $('#outline').style.opacity = 1 - 0.85 * refine;
+  /* 3–4. letters: placed small, then stretched to fill each cell */
+  cells.forEach((c, i) => {
+    const appear = smooth(3.9 + i * 0.17, 4.15 + i * 0.17, t);
+    const grow = smooth(6.15 + i * 0.06, 7.2 + i * 0.06, t);
+    const gw = c.m.r - c.m.l, gh = c.m.b - c.m.t;
+    const s0 = Math.min((c.w - 2 * c.gap) * 0.62 / gw, (c.h - 2 * c.gap) * 0.62 / gh);
+    const sx = lerp(s0, (c.w + 6) / gw, grow), sy = lerp(s0, (c.h - 2.2 * c.gap) / gh, grow);
+    const pop = appear < 1 ? 0.6 + 0.4 * appear : 1;
+    const ax = sx * pop, ay = sy * pop;
+    const cx = c.x + c.w / 2, cy = c.y + c.h / 2;
+    const tx = cx - ax * (c.m.l + c.m.r) / 2, ty = cy - ay * (c.m.t + c.m.b) / 2;
+    const tr = `matrix(${ax} 0 0 ${ay} ${tx} ${ty})`;
+    c.fillT.setAttribute('transform', tr); c.lineT.setAttribute('transform', tr); c.inkT.setAttribute('transform', tr);
+    c.fillT.style.opacity = appear * (1 - refine);
+    c.lineT.style.opacity = refine;
+    c.lineT.setAttribute('stroke-width', (2.6 / Math.sqrt(ax * ay)).toFixed(2));
+  });
+  /* 6. watercolor ink washes down the drone, top to bottom */
+  const ink = smooth(9.0, 11.0, t);
+  $('#inkRect').setAttribute('y', -80); $('#inkRect').setAttribute('height', 80 + ink * 1560);
+  $('#inked').style.opacity = t < 9 ? 0 : 1;
+  $('#letters').style.opacity = 1 - smooth(10.2, 11.2, t);
+  $('#guides').style.opacity = 1 - smooth(10.2, 11.2, t);
+  $('#tint').setAttribute('opacity', smooth(9.0, 11.0, t));
+  /* captions */
+  caps.forEach((e, i) => { const [a, b] = SPANS[i]; e.style.opacity = Math.min(smooth(a, a + 0.25, t), 1 - smooth(b - 0.2, b, t)) * (i === 5 ? 1 : 1); });
+  $('#fade').style.opacity = Math.max(1 - smooth(0, 0.4, t), smooth(12.5, 13, t));
+}
+
+/* ---------- transport and capture contract ---------- */
+const scrub = $('#scrub'), timeEl = $('#time'), playBtn = $('#play');
+let t = 0, playing = !window.matchMedia('(prefers-reduced-motion: reduce)').matches, last = performance.now(), scrubbing = false;
+function setPlaying(p) { playing = p; $('#icoPause').hidden = !p; $('#icoPlay').hidden = p; playBtn.setAttribute('aria-label', p ? 'Пауза' : 'Відтворити'); }
+setPlaying(playing); if (!playing) t = 12.2;
+playBtn.addEventListener('click', () => setPlaying(!playing));
+scrub.addEventListener('input', () => { scrubbing = true; t = parseFloat(scrub.value); });
+scrub.addEventListener('change', () => { scrubbing = false; });
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (playing && !scrubbing) { t += dt; if (t >= DUR) t -= DUR; }
+  render(t);
+  if (!scrubbing) scrub.value = t.toFixed(2);
+  timeEl.textContent = t.toFixed(1).padStart(4, '0') + ' / ' + DUR.toFixed(1);
+  requestAnimationFrame(loop);
+}
+window.DURATION = DUR; window.FPS = 30;
+window.seek = s => { t = s; render(s); };
+if (new URLSearchParams(location.search).has('render')) { $('#controls').hidden = true; render(0); }
+else requestAnimationFrame(loop);
+})();
+</script>
