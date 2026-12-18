@@ -73,7 +73,7 @@ DATA.targets.forEach(x => { if (x.icon) RENDER[x.type] = String(x.icon).padStart
 if (DATA.cost == null) DATA.cost = DATA.targets.reduce((s, x) => s + (COST_PER[x.type] ?? COST_PER.default) * x.n, 0);
 /* ===================================================================== */
 
-const DUR = 16, FPS = 30;
+const FPS = 30;
 const VERT = Q.has('v');
 const W = VERT ? 1080 : 1920, H = VERT ? 1920 : 1080;
 const $ = s => document.querySelector(s);
@@ -225,7 +225,10 @@ function card(i, t, t0) {
 const N = DATA.targets.length;
 const T_CARDS = 4.6, T_STEP = Math.min(0.7, 2.6 / Math.max(1, N));
 const T_TOTAL = T_CARDS + N * T_STEP + 0.6;
-const T_SWAP = Math.max(9.0, T_TOTAL + 1.5);
+const T_TOTAL_SHOWN = T_TOTAL + '› ЦІЛЕЙ ЗА ТИЖДЕНЬ: '.length / 24 + 0.6; // the weekly total has finished counting
+const HOLD_TOTAL = 3.0;                                                  // seconds the total stays on screen
+const T_SWAP = Math.max(9.0, T_TOTAL_SHOWN + HOLD_TOTAL);
+const DUR = Math.ceil(T_SWAP + 6.7);
 function render(t) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = '#030805'; ctx.fillRect(0, 0, cv.width, cv.height);
@@ -245,7 +248,7 @@ function render(t) {
 
   /* header (stays for the rest) */
   if (t > 3.9) {
-    const a = smooth(3.9, 4.3, t) * (1 - smooth(15.5, 16, t));
+    const a = smooth(3.9, 4.3, t) * (1 - smooth(DUR - 0.5, DUR, t));
     const hy = VERT ? 420 : 70;
     if (VERT) {
       text('Результати застосування', W / 2, hy, { size: 46, color: '#ffffff', glow: 6, align: 'center', alpha: a, weight: 700 });
@@ -277,7 +280,7 @@ function render(t) {
   /* 3. value vs our costs */
   const tB = T_SWAP + 0.5;
   if (t > tB) {
-    const fade = 1 - smooth(15.5, 16, t);
+    const fade = 1 - smooth(DUR - 0.5, DUR, t);
     ctx.save(); ctx.globalAlpha = fade;
     const cx = W / 2, l1 = VERT ? 820 : 340, big = VERT ? 124 : 150;
     const lab1 = VERT ? ['› ОРІЄНТОВНА ВАРТІСТЬ', 'ЗНИЩЕНИХ ЗАСОБІВ ПРОТИВНИКА'] : ['› ОРІЄНТОВНА ВАРТІСТЬ ЗНИЩЕНИХ ЗАСОБІВ ПРОТИВНИКА'];
@@ -327,7 +330,8 @@ function render(t) {
 const scrub = $('#scrub'), timeEl = $('#time'), playBtn = $('#play');
 let t = 0, playing = !window.matchMedia('(prefers-reduced-motion: reduce)').matches, last = performance.now(), scrubbing = false;
 function setPlaying(p) { playing = p; $('#icoPause').hidden = !p; $('#icoPlay').hidden = p; playBtn.setAttribute('aria-label', p ? 'Пауза' : 'Відтворити'); }
-setPlaying(playing); if (!playing) t = 14;
+scrub.max = DUR; timeEl.textContent = '00.0 / ' + DUR.toFixed(1);
+setPlaying(playing); if (!playing) t = DUR - 2;
 playBtn.addEventListener('click', () => setPlaying(!playing));
 scrub.addEventListener('input', () => { scrubbing = true; t = parseFloat(scrub.value); });
 scrub.addEventListener('change', () => { scrubbing = false; });
