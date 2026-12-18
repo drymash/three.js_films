@@ -53,6 +53,8 @@ if (Q.get('year')) DATA.year = +Q.get('year');
 if (Q.get('value')) DATA.value = +Q.get('value');
 if (Q.get('cost')) DATA.cost = +Q.get('cost');
 const LABELS = { shahed: 'ШАХЕД', lat: 'ЛАТ', vat: 'ВАТ', bronya: 'БРОНЯ', artyl: 'АРТА', reb: 'РЕБ', moto: 'МОТО', bpla: 'БПЛА' };
+/* rendered icons from the customer (icons/NN.png, green-tinted); a type may also be the number itself, e.g. t=19:2 */
+const RENDER = { shahed: '19', lat: '11', reb: '14' };
 if (Q.get('t')) DATA.targets = Q.get('t').split(',').map(s => { const [type, n] = s.split(':'); return { type, label: LABELS[type] || type.toUpperCase(), n: +n || 1 }; });
 const TOTAL = DATA.targets.reduce((s, x) => s + x.n, 0);
 /* ===================================================================== */
@@ -90,7 +92,14 @@ const ICON = {
 };
 const WHEELS = { lat: [[50, 80, 14], [154, 80, 14]], vat: [[50, 82, 12], [96, 82, 12], [164, 82, 12]], bronya: [[40, 76, 8], [70, 76, 8], [100, 76, 8], [130, 76, 8], [160, 76, 8]] };
 const iconCache = {};
-function iconImage(type) { // a glowing green render of the silhouette with scanline shading, cached
+const renders = {};
+function renderKey(type) { const k = RENDER[type] || (/^\d+$/.test(type) ? String(type).padStart(2, '0') : null); return k; }
+function loadRenders() {
+  const keys = [...new Set(DATA.targets.map(x => renderKey(x.type)).filter(Boolean))];
+  return Promise.all(keys.map(k => new Promise(res => { const im = new Image(); im.onload = () => { renders[k] = im; res(); }; im.onerror = res; im.src = `icons/${k}.png`; })));
+}
+function iconImage(type) { // the customer's render if there is one, else a drawn silhouette (cached)
+  const rk = renderKey(type); if (rk && renders[rk]) return renders[rk];
   if (iconCache[type]) return iconCache[type];
   const c = document.createElement('canvas'); c.width = 400; c.height = 220; const g = c.getContext('2d');
   g.scale(2, 2);
@@ -180,7 +189,7 @@ function card(i, t, t0) {
   ctx.strokeStyle = 'rgba(125,255,154,.45)'; ctx.lineWidth = 2; ctx.strokeRect(x, y, CW, CH);
   ctx.fillStyle = 'rgba(125,255,154,.06)'; for (let yy = y; yy < y + CH * 0.62; yy += 4) ctx.fillRect(x, yy, CW, 1);
   /* icon revealed by a scan line from the top */
-  const img = iconImage(tg.type), iw = CW * 0.78, ih = iw * 110 / 200, ix = x + (CW - iw) / 2, iy = y + 8;
+  const img = iconImage(tg.type), bw0 = CW * 0.86, bh0 = CH * 0.58, k0 = Math.min(bw0 / img.width, bh0 / img.height), iw = img.width * k0, ih = img.height * k0, ix = x + (CW - iw) / 2, iy = y + 6 + (bh0 - ih) / 2;
   ctx.save(); ctx.beginPath(); ctx.rect(x, y, CW, CH * 0.64 * reveal); ctx.clip(); ctx.drawImage(img, ix, iy, iw, ih); ctx.restore();
   if (reveal > 0 && reveal < 1) { ctx.fillStyle = GREEN; ctx.shadowColor = GLOW; ctx.shadowBlur = 16; ctx.fillRect(x, y + CH * 0.64 * reveal, CW, 2); ctx.shadowBlur = 0; }
   /* label strip */
@@ -269,8 +278,9 @@ function render(t) {
       const fa = smooth(tV + 0.2, tV + 0.9, t) * 0.55;
       if (!VERT && N > 0) {
         ctx.save(); ctx.globalAlpha *= fa;
-        ctx.drawImage(iconImage(DATA.targets[N > 2 ? 2 : 0].type), lerp(40, 110, smooth(tV, tV + 1.2, t)), vY - 130, 300, 165);
-        ctx.drawImage(iconImage(DATA.targets[0].type), lerp(W - 340, W - 410, smooth(tV, tV + 1.2, t)), vY - 140, 300, 165);
+        const fit = (im, cx0, cy0) => { const k = Math.min(300 / im.width, 170 / im.height); ctx.drawImage(im, cx0 - im.width * k / 2, cy0 - im.height * k / 2, im.width * k, im.height * k); };
+        fit(iconImage(DATA.targets[N > 2 ? 2 : (N > 1 ? 1 : 0)].type), lerp(190, 260, smooth(tV, tV + 1.2, t)), vY - 50);
+        fit(iconImage(DATA.targets[0].type), lerp(W - 190, W - 260, smooth(tV, tV + 1.2, t)), vY - 55);
         ctx.restore();
       }
       ctx.fillStyle = 'rgba(125,255,154,.18)'; ctx.fillRect(bx, vY + 40, barW, 6);
@@ -320,7 +330,7 @@ if (document.fonts) document.fonts.ready.then(() => render(t));
 window.DURATION = DUR; window.FPS = FPS;
 const faces = ['500 40px Unbounded', '700 40px Unbounded', '800 40px Unbounded', '400 20px "JetBrains Mono"'];
 /* the recorder starts once seek exists, so expose it only after the fonts are in */
-Promise.all(faces.map(f => document.fonts ? document.fonts.load(f, 'Тиждень $0123456789') : 0)).catch(() => {}).then(() => {
+Promise.all([...faces.map(f => document.fonts ? document.fonts.load(f, 'Тиждень $0123456789') : 0), loadRenders()]).catch(() => {}).then(() => {
   window.seek = s => { t = s; render(s); }; render(t);
 });
 if (Q.has('render')) { $('#controls').hidden = true; render(0); }
