@@ -55,12 +55,12 @@ if (Q.get('cost')) DATA.cost = +Q.get('cost');
 const LABELS = { shahed: 'ШАХЕД', lat: 'ЛАТ', vat: 'ВАТ', bronya: 'БРОНЯ', artyl: 'АРТА', reb: 'РЕБ', moto: 'МОТО', bpla: 'БПЛА',
   k8: 'К-8', albatros: 'АЛЬБАТРОС', bomber: 'БОМБЕР', fpv: 'FPV', gerbera: 'ГЕРБЕРА', gerbera1: 'ГЕРБЕРА', inzh: 'ІНЖ. ТЕХНІКА',
   italmas: 'ІТАЛМАС', kvo: 'КВО', lancet: 'ЛАНЦЕТ', merlin: 'МЕРЛІН', molniia: 'МОЛНІЯ', mvz: 'МВЗ', orlan: 'ОРЛАН',
-  parodiya: 'ПАРОДІЯ', scalpel: 'СКАЛЬПЕЛЬ', shahed101: 'ШАХЕД-101', sokol: 'СОКІЛ' };
+  parodiya: 'ПАРОДІЯ', scalpel: 'СКАЛЬПЕЛЬ', shahed101: 'ШАХЕД-101', sokol: 'СОКІЛ', supercam: 'СУПЕРКАМ' };
 /* rendered icons from the customer (icons/NN.png, green-tinted); a type may also be the number itself, e.g. t=19:2 */
 /* names follow the customer's file names */
 const RENDER = { k8: '01', albatros: '02', bomber: '03', fpv: '04', gerbera: '05', gerbera1: '06', inzh: '07', italmas: '08', kvo: '09',
   lancet: '10', lat: '11', merlin: '12', molniia: '13', mvz: '14', reb: '14', orlan: '15', parodiya: '16', scalpel: '17',
-  shahed101: '18', shahed: '19', sokol: '20', vat: '21' };
+  shahed101: '18', shahed: '19', sokol: '20', vat: '21', supercam: '22' };
 if (Q.get('t')) DATA.targets = Q.get('t').split(',').map(s => { const [type, n] = s.split(':'); return { type, label: LABELS[type] || type.toUpperCase(), n: +n || 1 }; });
 const TOTAL = DATA.targets.reduce((s, x) => s + x.n, 0);
 /* ===================================================================== */
