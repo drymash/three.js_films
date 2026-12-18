@@ -1,0 +1,135 @@
+<title>Уражено · оверлей</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@700;800&family=JetBrains+Mono:wght@700&display=swap" rel="stylesheet">
+<style>
+/* Transparent overlay: glowing "УРАЖЕНО" with a reflection, falling glyph rain, and a glyph-curtain transition.
+   The page background stays transparent so frames can be captured with alpha. ?bg shows a dark preview backdrop. */
+html,body{height:100%;margin:0;background:transparent;overflow:hidden}
+body.preview{background:#1a201c}
+#cv{position:fixed;inset:0;width:100%;height:100%;display:block}
+</style>
+<canvas id="cv"></canvas>
+<script>
+(() => {
+const Q = new URLSearchParams(location.search);
+const WORD = Q.get('word') || 'УРАЖЕНО';
+const DUR = 3.2, FPS = 25, W = 1920, H = 1080;
+if (Q.has('bg')) document.body.classList.add('preview');
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+let sc = 1, ox = 0, oy = 0;
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
+  sc = Math.min(cv.width / W, cv.height / H); ox = (cv.width - W * sc) / 2; oy = (cv.height - H * sc) / 2;
+}
+resize(); addEventListener('resize', () => { resize(); render(t); });
+const clamp01 = x => Math.min(1, Math.max(0, x));
+const smooth = (a, b, x) => { const u = clamp01((x - a) / (b - a)); return u * u * (3 - 2 * u); };
+const hash = n => { n = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b); n ^= n >>> 13; n = Math.imul(n, 0xc2b2ae35); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
+const GL = 'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ0123456789ЕНИЩ';
+const glyph = (c, r, t) => GL[Math.floor(hash(c * 7919 + r * 131 + Math.floor(t * 9 + hash(c * 31 + r) * 9)) * GL.length)];
+const COLW = 24, ROWH = 26, NC = Math.ceil(W / COLW);
+const FT = 'Unbounded, "Arial Black", sans-serif', FM = '"JetBrains Mono", ui-monospace, monospace';
+
+/* --- timeline --- */
+const T_RAIN_IN = [0, 0.35], T_WORD_IN = [0.12, 0.55];
+const T_COVER = [2.0, 2.55], T_REVEAL = [2.55, 3.15];
+
+function rain(t, alpha) {
+  if (alpha <= 0) return;
+  ctx.font = `700 20px ${FM}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (let c = 0; c < NC; c++) {
+    if (hash(c * 17 + 3) > 0.42) continue;                        // sparse columns
+    const speed = 380 + hash(c * 5) * 520, len = 5 + Math.floor(hash(c * 11) * 12);
+    const span = H * 0.62 + len * ROWH;                           // streams live in the upper part of the frame
+    const head = ((t * speed + hash(c * 23) * span) % span);
+    const x = c * COLW + COLW / 2;
+    for (let k = 0; k < len; k++) {
+      const y = head - k * ROWH; if (y < -ROWH || y > H * 0.62) continue;
+      const row = Math.floor((head - k * ROWH) / ROWH);
+      const a = alpha * (k === 0 ? 1 : 0.85 * (1 - k / len));
+      ctx.fillStyle = k === 0 ? `rgba(225,255,230,${a})` : `rgba(60,235,110,${a})`;
+      ctx.fillText(glyph(c, row, t), x, y);
+    }
+  }
+}
+
+function word(t) {
+  const a = smooth(...T_WORD_IN, t); if (a <= 0) return;
+  const size = 178, y = 470;
+  ctx.save();
+  ctx.font = `800 ${size}px ${FT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  /* glitch on the way in: flicker and horizontal slices */
+  const g = t < T_WORD_IN[1] ? 1 - a : 0;
+  const flick = g > 0 && hash(Math.floor(t * 50)) < g * 0.6 ? 0.25 : 1;
+  const pulse = 0.92 + 0.08 * Math.sin(t * 7);
+  const draw = (yy, alpha, blurBoost) => {
+    ctx.globalAlpha = alpha;
+    ctx.shadowColor = 'rgba(40,255,100,1)';
+    ctx.shadowBlur = 60 * pulse * blurBoost; ctx.fillStyle = '#7dffa0'; ctx.fillText(WORD, W / 2, yy);
+    ctx.shadowBlur = 22 * blurBoost; ctx.fillText(WORD, W / 2, yy);
+    ctx.shadowBlur = 0; ctx.fillStyle = '#c9ffd6'; ctx.fillText(WORD, W / 2, yy);
+  };
+  if (g > 0.05) {
+    for (let s = 0; s < 6; s++) {
+      const y0 = y - size * 0.8 + s * size * 0.16, dx = (hash(Math.floor(t * 40) * 13 + s) - 0.5) * 60 * g;
+      ctx.save(); ctx.beginPath(); ctx.rect(0, y0, W, size * 0.16); ctx.clip(); ctx.translate(dx, 0); draw(y, a * flick, 1); ctx.restore();
+    }
+  } else draw(y, a * flick, 1);
+  /* reflection: mirrored, faded downward */
+  ctx.save();
+  ctx.translate(0, y * 2 + 18); ctx.scale(1, -1);
+  ctx.beginPath(); ctx.rect(0, y - size * 0.72, W, size * 0.72); ctx.clip();
+  draw(y, a * flick * 0.22, 0.6);
+  ctx.restore();
+  ctx.restore();
+  /* fade the reflection out with distance */
+  ctx.save(); ctx.globalCompositeOperation = 'destination-out';
+  const gr = ctx.createLinearGradient(0, y + 20, 0, y + 20 + size * 0.7);
+  gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,1)');
+  ctx.fillStyle = gr; ctx.fillRect(0, y + 20, W, size * 0.75); ctx.restore();
+}
+
+/* glyph curtain: black falls from the top with a ragged glyph edge, then pulls away downward */
+function curtain(t) {
+  if (t < T_COVER[0]) return;
+  const cov = smooth(...T_COVER, t), rev = smooth(...T_REVEAL, t);
+  ctx.font = `700 20px ${FM}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (let c = 0; c < NC; c++) {
+    const j = hash(c * 97 + 1), j2 = hash(c * 53 + 7);
+    const front = cov * (H + 260) - 130 + (j - 0.5) * 260 * (1 - cov * 0.4);   // lower edge of the black
+    const top = rev * (H + 300) - 150 + (j2 - 0.5) * 300 * (1 - rev * 0.3);   // upper edge (reveal)
+    const x0 = c * COLW, x = x0 + COLW / 2;
+    const y1 = Math.max(0, rev > 0 ? top : 0), y2 = Math.min(H, front);
+    if (y2 > y1) { ctx.fillStyle = '#000'; ctx.fillRect(x0, y1, COLW + 0.5, y2 - y1); }
+    /* glyphs riding the lower edge (while covering) and the upper edge (while revealing) */
+    const band = (edge, dir, n) => {
+      for (let k = 0; k < n; k++) {
+        const y = edge - dir * (k + 0.5) * ROWH; if (y < -ROWH || y > H + ROWH) continue;
+        const a = k === 0 ? 1 : 0.9 - k / (n + 1);
+        ctx.fillStyle = k === 0 ? `rgba(230,255,235,${a})` : `rgba(70,240,120,${a})`;
+        ctx.fillText(glyph(c, Math.floor(edge / ROWH) + k, t), x, y);
+      }
+    };
+    if (cov < 1 && front > -ROWH) band(front, 1, 3 + Math.floor(j * 3));
+    if (rev > 0 && rev < 1) band(top, -1, 2 + Math.floor(j2 * 3));
+  }
+}
+
+function render(tt) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.setTransform(sc, 0, 0, sc, ox, oy);
+  rain(tt, smooth(...T_RAIN_IN, tt) * (1 - smooth(T_COVER[0], T_COVER[0] + 0.4, tt)));
+  if (tt < T_COVER[1]) word(tt);                                   // the word stays behind the curtain; the reveal shows clean footage
+  curtain(tt);
+}
+
+let t = 0;
+window.DURATION = DUR; window.FPS = FPS;
+const faces = ['800 40px Unbounded', '700 20px "JetBrains Mono"'];
+Promise.all(faces.map(f => document.fonts.load(f, WORD + '0123ЕНИЩ'))).catch(() => {}).then(() => {
+  window.seek = s => { t = s; render(s); }; render(0);
+  if (!Q.has('render')) { const t0 = performance.now(); (function loop(now) { t = ((now - t0) / 1000) % (DUR + 0.6); render(Math.min(t, DUR)); requestAnimationFrame(loop); })(t0); }
+});
+})();
+</script>
