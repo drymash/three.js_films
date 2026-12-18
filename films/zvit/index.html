@@ -1,0 +1,329 @@
+<title>Тижневий звіт · 7ЦБпС</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* Weekly results card in a green terminal style: typed intro, target cards, weekly total,
+   estimated value vs our costs. All numbers come from DATA below (or URL parameters). */
+:root{ --bg:#030805; --fg:#7dff9a; --mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace; color-scheme:dark }
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;background:var(--bg);overflow:hidden}
+#cv{position:fixed;inset:0;width:100%;height:100%;display:block}
+#controls{position:fixed;left:0;right:0;bottom:0;z-index:10;display:flex;align-items:center;gap:12px;
+  padding-block:10px calc(10px + env(safe-area-inset-bottom,0px));
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  font:400 12px/1 var(--mono);color:#4fbf6a;opacity:.35;transition:opacity .25s}
+#controls:hover,#controls:focus-within{opacity:1}
+#controls button{all:unset;cursor:pointer;width:30px;height:30px;display:grid;place-items:center;border-radius:50%;color:var(--fg);background:rgba(125,255,154,.12)}
+#controls button:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+#controls svg{width:14px;height:14px;fill:currentColor}
+#scrub{flex:1;min-width:0;accent-color:#3dff6a}
+#time{font-variant-numeric:tabular-nums;min-width:9ch;text-align:right;color:var(--fg)}
+</style>
+
+<canvas id="cv"></canvas>
+<div id="controls">
+  <button id="play" type="button" aria-label="Пауза">
+    <svg id="icoPause" viewBox="0 0 16 16"><rect x="3" y="2" width="3.5" height="12"/><rect x="9.5" y="2" width="3.5" height="12"/></svg>
+    <svg id="icoPlay" viewBox="0 0 16 16" hidden><path d="M4 2l10 6-10 6z"/></svg>
+  </button>
+  <input id="scrub" type="range" min="0" max="16" step="0.01" value="0" aria-label="Час">
+  <span id="time">00.0 / 16.0</span>
+</div>
+
+<script>
+(() => {
+/* =====================  ДАНІ ЗВІТУ — міняти тут  ===================== */
+const DATA = {
+  from: '04.12', to: '10.12', year: 2026,
+  unit: 'БпАК 7ЦБпС',
+  /* type: shahed | lat | vat | bronya | artyl | reb | moto | bpla */
+  targets: [
+    { type: 'shahed', label: 'ШАХЕД', n: 1 },
+    { type: 'lat',    label: 'ЛАТ',   n: 1 },
+    { type: 'vat',    label: 'ВАТ',   n: 2 },
+  ],
+  value: 180000,   // орієнтовна вартість знищених засобів противника, $
+  cost: 16300,     // наші витрати, $
+};
+/* URL-параметри перекривають DATA:
+   ?from=11.12&to=17.12&year=2026&t=shahed:3,lat:2,vat:1&value=420000&cost=21500&v (v — вертикальний 9:16) */
+const Q = new URLSearchParams(location.search);
+['from', 'to', 'unit'].forEach(k => { if (Q.get(k)) DATA[k] = Q.get(k); });
+if (Q.get('year')) DATA.year = +Q.get('year');
+if (Q.get('value')) DATA.value = +Q.get('value');
+if (Q.get('cost')) DATA.cost = +Q.get('cost');
+const LABELS = { shahed: 'ШАХЕД', lat: 'ЛАТ', vat: 'ВАТ', bronya: 'БРОНЯ', artyl: 'АРТА', reb: 'РЕБ', moto: 'МОТО', bpla: 'БПЛА' };
+if (Q.get('t')) DATA.targets = Q.get('t').split(',').map(s => { const [type, n] = s.split(':'); return { type, label: LABELS[type] || type.toUpperCase(), n: +n || 1 }; });
+const TOTAL = DATA.targets.reduce((s, x) => s + x.n, 0);
+/* ===================================================================== */
+
+const DUR = 16, FPS = 30;
+const VERT = Q.has('v');
+const W = VERT ? 1080 : 1920, H = VERT ? 1920 : 1080;
+const $ = s => document.querySelector(s);
+const clamp01 = x => Math.min(1, Math.max(0, x));
+const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+const lerp = (a, b, t) => a + (b - a) * t;
+const hash = n => { n = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b); n ^= n >>> 13; n = Math.imul(n, 0xc2b2ae35); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
+const GREEN = '#7dff9a', GLOW = '#2bff5c', DIM = '#1f8f3c';
+const FT = 'Unbounded, "Arial Black", sans-serif', FM = '"JetBrains Mono", ui-monospace, monospace';
+
+const cv = $('#cv'), ctx = cv.getContext('2d');
+let sc = 1, ox = 0, oy = 0;
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
+  sc = Math.min(cv.width / W, cv.height / H); ox = (cv.width - W * sc) / 2; oy = (cv.height - H * sc) / 2;
+}
+resize();
+
+/* ---------- icons: silhouettes in a 200×110 box ---------- */
+const ICON = {
+  shahed: 'M8 56 L52 48 L118 10 L134 10 L126 46 L178 50 L194 55 L178 60 L126 64 L134 100 L118 100 L52 62 Z M150 50 L160 30 L166 30 L162 50 Z',
+  lat: 'M8 78 L8 40 Q10 26 28 24 L132 22 Q146 22 154 32 L176 54 Q192 58 192 68 L192 80 L170 80 A16 16 0 0 0 138 80 L66 80 A16 16 0 0 0 34 80 Z',
+  vat: 'M6 82 L6 30 L122 24 L128 30 L126 62 L134 62 L134 34 L166 34 Q172 34 176 42 L188 60 L192 82 L178 82 A14 14 0 0 0 150 82 L110 82 A14 14 0 0 0 82 82 L64 82 A14 14 0 0 0 36 82 Z',
+  bronya: 'M10 66 L28 48 L82 46 L92 34 L134 34 L142 46 L190 44 L190 50 L144 52 L176 52 L190 66 L178 84 L22 84 Z',
+  artyl: 'M14 82 L30 60 L92 58 L100 46 L190 14 L194 22 L108 56 L112 64 L150 66 L160 82 Z',
+  reb: 'M60 84 L60 70 L140 70 L140 84 Z M94 70 L98 30 L102 30 L106 70 Z M70 30 L130 30 L130 18 L70 18 Z M50 40 Q100 -6 150 40 L144 44 Q100 6 56 44 Z',
+  moto: 'M40 82 A20 20 0 1 1 40.1 82 Z M160 82 A20 20 0 1 1 160.1 82 Z M40 62 L80 44 L120 46 L140 34 L150 36 L136 54 L160 62 L150 66 L120 58 L84 62 L48 70 Z',
+  bpla: 'M70 50 L130 50 L130 62 L70 62 Z M30 40 L170 40 L170 44 L30 44 Z M98 40 L102 40 L102 50 L98 50 Z M40 36 L40 48 M160 36 L160 48',
+};
+const WHEELS = { lat: [[50, 80, 14], [154, 80, 14]], vat: [[50, 82, 12], [96, 82, 12], [164, 82, 12]], bronya: [[40, 76, 8], [70, 76, 8], [100, 76, 8], [130, 76, 8], [160, 76, 8]] };
+const iconCache = {};
+function iconImage(type) { // a glowing green render of the silhouette with scanline shading, cached
+  if (iconCache[type]) return iconCache[type];
+  const c = document.createElement('canvas'); c.width = 400; c.height = 220; const g = c.getContext('2d');
+  g.scale(2, 2);
+  const p = new Path2D(ICON[type] || ICON.bpla);
+  const grd = g.createLinearGradient(0, 10, 0, 100); grd.addColorStop(0, '#c8ffd4'); grd.addColorStop(0.45, '#39e65f'); grd.addColorStop(1, '#0f6b28');
+  g.shadowColor = GLOW; g.shadowBlur = 14; g.fillStyle = grd; g.fill(p);
+  g.shadowBlur = 0;
+  (WHEELS[type] || []).forEach(([x, y, r]) => { g.fillStyle = '#0b3a17'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.strokeStyle = '#6dff8c'; g.lineWidth = 2; g.stroke(); g.fillStyle = '#9dffb0'; g.beginPath(); g.arc(x, y, r * 0.35, 0, 7); g.fill(); });
+  if (type === 'lat') { g.fillStyle = 'rgba(0,40,15,.75)'; [[40, 30, 26, 18], [72, 30, 26, 18], [104, 30, 26, 18]].forEach(r => g.fillRect(...r)); g.beginPath(); g.moveTo(136, 30); g.lineTo(150, 30); g.lineTo(166, 50); g.lineTo(136, 50); g.fill(); }
+  if (type === 'vat') { g.fillStyle = 'rgba(0,40,15,.75)'; g.beginPath(); g.moveTo(142, 40); g.lineTo(166, 40); g.lineTo(176, 56); g.lineTo(142, 56); g.fill(); g.strokeStyle = 'rgba(0,50,20,.5)'; g.lineWidth = 2; for (let x = 20; x < 120; x += 14) { g.beginPath(); g.moveTo(x, 30); g.lineTo(x, 60); g.stroke(); } }
+  if (type === 'bpla') { g.strokeStyle = '#6dff8c'; g.lineWidth = 4; g.beginPath(); g.moveTo(40, 36); g.lineTo(40, 48); g.moveTo(160, 36); g.lineTo(160, 48); g.stroke(); }
+  /* scanline shading */
+  g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(0,30,10,.28)';
+  for (let y = 0; y < 110; y += 3) g.fillRect(0, y, 200, 1.2);
+  return iconCache[type] = c;
+}
+
+/* ---------- drawing helpers ---------- */
+function text(str, x, y, { size = 40, font = FT, weight = 700, color = GREEN, glow = 18, align = 'left', alpha = 1 } = {}) {
+  ctx.save(); ctx.globalAlpha = alpha; ctx.font = `${weight} ${size}px ${font}`; ctx.textAlign = align; ctx.textBaseline = 'alphabetic';
+  ctx.shadowColor = GLOW; ctx.shadowBlur = glow; ctx.fillStyle = color; ctx.fillText(str, x, y);
+  if (glow) { ctx.shadowBlur = glow * 0.4; ctx.fillText(str, x, y); }
+  ctx.restore();
+}
+const blink = t => (Math.floor(t * 2.4) % 2 === 0);
+function typed(str, t0, t, cps = 22) { const n = Math.floor((t - t0) * cps); return n <= 0 ? '' : str.slice(0, n); }
+function typedLine(str, t0, t, cps, x, y, opt, cursorAfter = 99) {
+  const s = typed(str, t0, t, cps); if (!s && t < t0) return;
+  const done = s.length >= str.length;
+  const cur = (!done || t < t0 + str.length / cps + cursorAfter) && blink(t) ? '_' : '';
+  text(s + cur, x, y, opt);
+}
+const fmt = n => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '\u2009');
+const SCR = '0123456789ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄ';
+function scramble(str, t, t0, t1, seed) { // digits settle left to right between t0 and t1
+  if (t >= t1) return str; const f = Math.floor(t * 18);
+  return [...str].map((ch, i) => { if (!/\d/.test(ch)) return ch; const settle = lerp(t0, t1, (i + 1) / str.length); return t >= settle ? ch : SCR[Math.floor(hash(f * 131 + i * 17 + seed) * SCR.length)]; }).join('');
+}
+
+/* ---------- the scrolling log behind everything ---------- */
+const LOG = [];
+for (let i = 0; i < 400; i++) {
+  const r = k => hash(i * 97 + k), hx = (k, n) => Math.floor(r(k) * 16 ** n).toString(16).toUpperCase().padStart(n, '0');
+  const kind = Math.floor(r(1) * 6);
+  const s = [
+    `0x${hx(2, 8)}  ${hx(3, 4)} ${hx(4, 4)} ${hx(5, 4)} ${hx(6, 4)}`,
+    `decrypt::block(${hx(7, 6)}) -> ${r(8) > 0.5 ? 'VERIFIED' : 'MATCH'}`,
+    `[${1000 + Math.floor(r(9) * 9000)}] SCAN SECTOR ${hx(10, 2)} .......... OK`,
+    `${hx(11, 2)}:${hx(12, 2)}:${hx(13, 2)}  TRACK ${hx(14, 3)}  LOCK=${r(15) > 0.4 ? 1 : 0}`,
+    `>> sync ` + '█'.repeat(2 + Math.floor(r(16) * 14)) + '░'.repeat(Math.floor(r(17) * 5)),
+    `0x${hx(18, 8)}  ${hx(19, 4)} ${hx(20, 4)} ${hx(21, 4)}`,
+  ][kind];
+  LOG.push({ s, a: 0.16 + r(22) * 0.3 });
+}
+function drawLog(t, alpha) {
+  if (alpha <= 0) return;
+  ctx.save(); ctx.globalAlpha = alpha; ctx.font = `400 ${VERT ? 22 : 19}px ${FM}`; ctx.textBaseline = 'top';
+  const lh = VERT ? 32 : 30, cols = VERT ? [40, 560] : [40, 1080];
+  cols.forEach((x, ci) => {
+    const off = (t * 26 + ci * 400) , first = Math.floor(off / lh);
+    for (let k = 0; k < H / lh + 2; k++) {
+      const L = LOG[(first + k + ci * 177) % LOG.length];
+      const y = k * lh - (off % lh);
+      ctx.fillStyle = `rgba(80,220,110,${L.a})`; ctx.fillText(L.s, x, y);
+    }
+  });
+  ctx.restore();
+}
+
+/* ---------- layout ---------- */
+const CW = VERT ? 300 : 370, CH = VERT ? 230 : 250, GAPX = VERT ? 36 : 28;
+const perRow = VERT ? 3 : Math.min(4, DATA.targets.length);
+function cardPos(i) {
+  const rows = Math.ceil(DATA.targets.length / perRow), row = Math.floor(i / perRow);
+  const inRow = Math.min(perRow, DATA.targets.length - row * perRow), col = i - row * perRow;
+  const total = inRow * CW + (inRow - 1) * GAPX;
+  const yTop = (VERT ? 880 : 470) - (rows - 1) * (CH + 30) / 2;
+  return [W / 2 - total / 2 + col * (CW + GAPX), yTop + row * (CH + 30)];
+}
+function card(i, t, t0) {
+  const tg = DATA.targets[i], [x, y] = cardPos(i);
+  const a = smooth(t0, t0 + 0.25, t); if (a <= 0) return;
+  const reveal = smooth(t0 + 0.1, t0 + 0.8, t);
+  ctx.save(); ctx.globalAlpha = a;
+  /* frame */
+  ctx.fillStyle = 'rgba(10,40,18,.55)'; ctx.fillRect(x, y, CW, CH);
+  ctx.strokeStyle = 'rgba(125,255,154,.45)'; ctx.lineWidth = 2; ctx.strokeRect(x, y, CW, CH);
+  ctx.fillStyle = 'rgba(125,255,154,.06)'; for (let yy = y; yy < y + CH * 0.62; yy += 4) ctx.fillRect(x, yy, CW, 1);
+  /* icon revealed by a scan line from the top */
+  const img = iconImage(tg.type), iw = CW * 0.78, ih = iw * 110 / 200, ix = x + (CW - iw) / 2, iy = y + 8;
+  ctx.save(); ctx.beginPath(); ctx.rect(x, y, CW, CH * 0.64 * reveal); ctx.clip(); ctx.drawImage(img, ix, iy, iw, ih); ctx.restore();
+  if (reveal > 0 && reveal < 1) { ctx.fillStyle = GREEN; ctx.shadowColor = GLOW; ctx.shadowBlur = 16; ctx.fillRect(x, y + CH * 0.64 * reveal, CW, 2); ctx.shadowBlur = 0; }
+  /* label strip */
+  ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(x, y + CH * 0.64, CW, CH * 0.36);
+  ctx.strokeStyle = 'rgba(125,255,154,.35)'; ctx.beginPath(); ctx.moveTo(x, y + CH * 0.64); ctx.lineTo(x + CW, y + CH * 0.64); ctx.stroke();
+  const lab = typed(`› ${tg.label} `, t0 + 0.35, t, 26);
+  if (lab) {
+    ctx.font = `700 ${VERT ? 30 : 32}px ${FT}`; const w1 = ctx.measureText(`› ${tg.label} `).width; ctx.font = `800 ${VERT ? 44 : 48}px ${FT}`; const w2 = ctx.measureText(`×${tg.n}`).width;
+    const lx = x + CW / 2 - (w1 + w2) / 2, ly = y + CH * 0.86;
+    text(lab, lx, ly, { size: VERT ? 30 : 32, glow: 12, color: '#e8ffe9' });
+    if (t > t0 + 0.35 + `› ${tg.label} `.length / 26) text(`×${tg.n}`, lx + w1, ly + 2, { size: VERT ? 44 : 48, weight: 800, glow: 16 });
+  }
+  /* glowing base line */
+  ctx.fillStyle = GREEN; ctx.shadowColor = GLOW; ctx.shadowBlur = 14; ctx.fillRect(x, y + CH - 2, CW * smooth(t0 + 0.3, t0 + 1.0, t), 3);
+  ctx.restore();
+}
+
+/* ---------- timeline ---------- */
+const N = DATA.targets.length;
+const T_CARDS = 4.6, T_STEP = Math.min(0.7, 2.6 / Math.max(1, N));
+const T_TOTAL = T_CARDS + N * T_STEP + 0.6;
+const T_SWAP = Math.max(9.0, T_TOTAL + 1.5);
+function render(t) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#030805'; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.setTransform(sc, 0, 0, sc, ox, oy);
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
+  drawLog(t, smooth(3.6, 4.4, t));
+
+  /* 1. typed intro */
+  const intro = 1 - smooth(3.7, 4.0, t);
+  if (intro > 0) {
+    ctx.save(); ctx.globalAlpha = intro;
+    const x0 = VERT ? 90 : 260, y0 = VERT ? 820 : 460, sz = VERT ? 54 : 58;
+    typedLine(`› Тиждень ${DATA.from}-${DATA.to}.`, 0.4, t, 18, x0, y0, { size: sz, weight: 500 }, 0);
+    typedLine('› Цілі знайдено...', 1.9, t, 14, x0, y0 + sz * 1.45, { size: sz, weight: 500 });
+    ctx.restore();
+  }
+
+  /* header (stays for the rest) */
+  if (t > 3.9) {
+    const a = smooth(3.9, 4.3, t) * (1 - smooth(15.5, 16, t));
+    const hy = VERT ? 420 : 70;
+    if (VERT) {
+      text('Результати застосування', W / 2, hy, { size: 46, color: '#ffffff', glow: 6, align: 'center', alpha: a, weight: 700 });
+      text(`підрозділів ${DATA.unit}`, W / 2, hy + 64, { size: 46, color: '#ffffff', glow: 6, align: 'center', alpha: a, weight: 700 });
+      text(`${DATA.from}-${DATA.to}.${DATA.year}`, W / 2, hy + 134, { size: 44, color: '#ffffff', glow: 6, align: 'center', alpha: a, weight: 700 });
+    } else {
+      text(`Результати застосування підрозділів ${DATA.unit}`, W / 2, hy, { size: 42, color: '#ffffff', glow: 6, align: 'center', alpha: a, weight: 700 });
+      text(`${DATA.from}-${DATA.to}.${DATA.year}`, W / 2, hy + 62, { size: 42, color: '#ffffff', glow: 6, align: 'center', alpha: a, weight: 700 });
+    }
+  }
+
+  /* 2. target cards and weekly total */
+  const partA = 1 - smooth(T_SWAP, T_SWAP + 0.35, t);
+  if (t > T_CARDS && partA > 0) {
+    ctx.save(); ctx.globalAlpha = partA;
+    if (t > T_SWAP && Math.floor(t * 30) % 3 === 0) ctx.translate(hash(Math.floor(t * 30)) * 16 - 8, 0); // short glitch on the way out
+    for (let i = 0; i < N; i++) card(i, t, T_CARDS + i * T_STEP);
+    const [, lastY] = cardPos(N - 1);
+    const ty = lastY + CH + (VERT ? 200 : 170);
+    const s1 = '› ЦІЛЕЙ ЗА ТИЖДЕНЬ: ';
+    ctx.font = `700 ${VERT ? 44 : 48}px ${FT}`; const w1 = ctx.measureText(s1).width; ctx.font = `800 ${VERT ? 96 : 104}px ${FT}`; const w2 = ctx.measureText(String(TOTAL)).width;
+    const tx = W / 2 - (w1 + w2) / 2;
+    typedLine(s1, T_TOTAL, t, 24, tx, ty, { size: VERT ? 44 : 48 }, 0);
+    const tNum = T_TOTAL + s1.length / 24;
+    if (t > tNum) text(String(Math.max(1, Math.round(TOTAL * smooth(tNum, tNum + 0.6, t)))), tx + w1, ty + 6, { size: VERT ? 96 : 104, weight: 800, glow: 28 });
+    ctx.restore();
+  }
+
+  /* 3. value vs our costs */
+  const tB = T_SWAP + 0.5;
+  if (t > tB) {
+    const fade = 1 - smooth(15.5, 16, t);
+    ctx.save(); ctx.globalAlpha = fade;
+    const cx = W / 2, l1 = VERT ? 820 : 340, big = VERT ? 124 : 150;
+    const lab1 = VERT ? ['› ОРІЄНТОВНА ВАРТІСТЬ', 'ЗНИЩЕНИХ ЗАСОБІВ ПРОТИВНИКА'] : ['› ОРІЄНТОВНА ВАРТІСТЬ ЗНИЩЕНИХ ЗАСОБІВ ПРОТИВНИКА'];
+    lab1.forEach((s, k) => typedLine(s, tB + k * 0.6, t, 55, cx, l1 + k * 50, { size: VERT ? 34 : 38, align: 'center', glow: 12 }, 0));
+    const tV = tB + 0.7 * lab1.length;
+    const barW = VERT ? 900 : 1400, bx = cx - barW / 2;
+    const vY = l1 + (lab1.length - 1) * 50 + (VERT ? 170 : 190);
+    if (t > tV) {
+      const vs = '$ ' + fmt(DATA.value);
+      text(scramble(vs, t, tV + 0.3, tV + 1.5, 7) + (t < tV + 1.8 && blink(t) ? '_' : ''), cx, vY, { size: big, weight: 800, glow: 34, align: 'center', color: '#a9ffbb' });
+      /* flanking icons of the first two target types, dimmed */
+      const fa = smooth(tV + 0.2, tV + 0.9, t) * 0.55;
+      if (!VERT && N > 0) {
+        ctx.save(); ctx.globalAlpha *= fa;
+        ctx.drawImage(iconImage(DATA.targets[N > 2 ? 2 : 0].type), lerp(40, 110, smooth(tV, tV + 1.2, t)), vY - 130, 300, 165);
+        ctx.drawImage(iconImage(DATA.targets[0].type), lerp(W - 340, W - 410, smooth(tV, tV + 1.2, t)), vY - 140, 300, 165);
+        ctx.restore();
+      }
+      ctx.fillStyle = 'rgba(125,255,154,.18)'; ctx.fillRect(bx, vY + 40, barW, 6);
+      ctx.save(); ctx.fillStyle = GREEN; ctx.shadowColor = GLOW; ctx.shadowBlur = 18; ctx.fillRect(bx, vY + 40, barW * smooth(tV, tV + 1.6, t), 6); ctx.restore();
+    }
+    const tC = tV + 1.5;
+    const l2 = vY + (VERT ? 200 : 170);
+    typedLine(VERT ? '› НАШІ ВИТРАТИ' : '› НАШІ ВИТРАТИ НА ЗНИЩЕННЯ ЦІЛЕЙ ПРОТИВНИКА', tC, t, 55, cx, l2, { size: VERT ? 34 : 38, align: 'center', glow: 12 }, 0);
+    if (VERT) typedLine('НА ЗНИЩЕННЯ ЦІЛЕЙ ПРОТИВНИКА', tC + 0.35, t, 55, cx, l2 + 50, { size: 34, align: 'center', glow: 12 }, 0);
+    const tCv = tC + (VERT ? 0.95 : 0.8);
+    const cY = l2 + (VERT ? 200 : 150);
+    if (t > tCv) {
+      const cs = '$ ' + fmt(DATA.cost);
+      text(scramble(cs, t, tCv + 0.2, tCv + 1.2, 13) + (t < tCv + 1.5 && blink(t) ? '_' : ''), cx, cY, { size: big * 0.72, weight: 800, glow: 28, align: 'center', color: '#a9ffbb' });
+      ctx.fillStyle = 'rgba(125,255,154,.18)'; ctx.fillRect(bx, cY + 36, barW, 6);
+      ctx.save(); ctx.fillStyle = GREEN; ctx.shadowColor = GLOW; ctx.shadowBlur = 18; ctx.fillRect(bx, cY + 36, barW * Math.max(0.01, DATA.cost / DATA.value) * smooth(tCv, tCv + 1.2, t), 6); ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  /* CRT: scanlines, vignette, flicker */
+  ctx.fillStyle = 'rgba(0,0,0,.18)'; for (let y = 0; y < H; y += 4) ctx.fillRect(0, y, W, 1.5);
+  const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.7)'); ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = `rgba(60,255,110,${0.012 + hash(Math.floor(t * 30)) * 0.012})`; ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+}
+
+/* ---------- transport and capture contract ---------- */
+const scrub = $('#scrub'), timeEl = $('#time'), playBtn = $('#play');
+let t = 0, playing = !window.matchMedia('(prefers-reduced-motion: reduce)').matches, last = performance.now(), scrubbing = false;
+function setPlaying(p) { playing = p; $('#icoPause').hidden = !p; $('#icoPlay').hidden = p; playBtn.setAttribute('aria-label', p ? 'Пауза' : 'Відтворити'); }
+setPlaying(playing); if (!playing) t = 14;
+playBtn.addEventListener('click', () => setPlaying(!playing));
+scrub.addEventListener('input', () => { scrubbing = true; t = parseFloat(scrub.value); });
+scrub.addEventListener('change', () => { scrubbing = false; });
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (playing && !scrubbing) { t += dt; if (t >= DUR) t -= DUR; }
+  render(t);
+  if (!scrubbing) scrub.value = t.toFixed(2);
+  timeEl.textContent = t.toFixed(1).padStart(4, '0') + ' / ' + DUR.toFixed(1);
+  requestAnimationFrame(loop);
+}
+window.addEventListener('resize', () => { resize(); render(t); });
+if (document.fonts) document.fonts.ready.then(() => render(t));
+window.DURATION = DUR; window.FPS = FPS;
+const faces = ['500 40px Unbounded', '700 40px Unbounded', '800 40px Unbounded', '400 20px "JetBrains Mono"'];
+/* the recorder starts once seek exists, so expose it only after the fonts are in */
+Promise.all(faces.map(f => document.fonts ? document.fonts.load(f, 'Тиждень $0123456789') : 0)).catch(() => {}).then(() => {
+  window.seek = s => { t = s; render(s); }; render(t);
+});
+if (Q.has('render')) { $('#controls').hidden = true; render(0); }
+else requestAnimationFrame(loop);
+})();
+</script>
