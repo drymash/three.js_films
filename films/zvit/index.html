@@ -54,7 +54,7 @@ if (Q.get('value')) DATA.value = +Q.get('value');
 if (Q.get('cost')) DATA.cost = +Q.get('cost');
 const LABELS = { shahed: 'ШАХЕД', lat: 'ЛАТ', vat: 'ВАТ', bronya: 'БРОНЯ', artyl: 'АРТА', reb: 'РЕБ', moto: 'МОТО', bpla: 'БПЛА' };
 /* rendered icons from the customer (icons/NN.png, green-tinted); a type may also be the number itself, e.g. t=19:2 */
-const RENDER = { shahed: '19', lat: '11', reb: '14' };
+const RENDER = { shahed: '19', lat: '11', vat: '21', reb: '14' };
 if (Q.get('t')) DATA.targets = Q.get('t').split(',').map(s => { const [type, n] = s.split(':'); return { type, label: LABELS[type] || type.toUpperCase(), n: +n || 1 }; });
 const TOTAL = DATA.targets.reduce((s, x) => s + x.n, 0);
 /* ===================================================================== */
